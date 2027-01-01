@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <AssemblyName>AgentDock</AssemblyName>
+    <RootNamespace>AgentDock.Windows</RootNamespace>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\AgentDock.ico</ApplicationIcon>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+    <AnalysisLevel>latest-recommended</AnalysisLevel>
+    <Version>1.0.0</Version>
+    <Product>AgentDock</Product>
+    <Description>Native Windows 11 floating glass AI Agent Dock</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Resource Include="Assets\AgentDock.ico" />
+  </ItemGroup>
+
+</Project>

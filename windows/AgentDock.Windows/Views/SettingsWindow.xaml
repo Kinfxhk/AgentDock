@@ -1,0 +1,41 @@
+<Window x:Class="AgentDock.Windows.Views.SettingsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="AgentDock · 偏好設定"
+        Width="740"
+        Height="610"
+        MinWidth="680"
+        MinHeight="540"
+        WindowStartupLocation="CenterScreen"
+        FontFamily="{StaticResource UiFont}">
+    <Grid x:Name="RootGrid">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <!-- Top Segmented Navigation Bar (matching macOS Settings clean pill tabs) -->
+        <Border x:Name="TopNavContainer" Grid.Row="0" Padding="20,16,20,12">
+            <Border x:Name="TabPillBar"
+                    HorizontalAlignment="Center"
+                    CornerRadius="14"
+                    Padding="4"
+                    BorderThickness="1">
+                <StackPanel x:Name="TabButtonsPanel" Orientation="Horizontal" />
+            </Border>
+        </Border>
+
+        <Rectangle x:Name="HeaderDivider" Grid.Row="1" Height="1" />
+
+        <!-- Dynamic Tab Body -->
+        <ScrollViewer x:Name="ContentScroll"
+                      Grid.Row="2"
+                      VerticalScrollBarVisibility="Auto"
+                      HorizontalScrollBarVisibility="Disabled">
+            <Border Padding="24,18,24,24">
+                <ContentPresenter x:Name="TabBodyHost" />
+            </Border>
+        </ScrollViewer>
+    </Grid>
+</Window>
