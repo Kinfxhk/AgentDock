@@ -137,6 +137,22 @@ public final class RailWindowController {
         }
     }
 
+    /// Computes a rock-steady screen rectangle that ignores dynamic macOS native Dock auto-hide shifts.
+    /// Uses physical `screen.frame` minus only the fixed top menu bar height so the left rail NEVER jumps
+    /// when macOS's native bottom/side Dock slides in or out.
+    private func stableWorkBounds(on screen: NSScreen) -> NSRect {
+        let full = screen.frame
+        let vis = screen.visibleFrame
+        // Menu bar sits at the top edge and does not shift when the bottom Dock auto-hides.
+        let topBarHeight = min(max(full.maxY - vis.maxY, 0), 48)
+        return NSRect(
+            x: full.minX,
+            y: full.minY,
+            width: full.width,
+            height: max(320, full.height - topBarHeight)
+        )
+    }
+
     public func computeRailHeight(on screen: NSScreen) -> CGFloat {
         let preset = viewModel.sizePreset
         let agentCount = viewModel.railAgentSlots.count
@@ -157,21 +173,34 @@ public final class RailWindowController {
             + CGFloat(separators) * sepHeight
             + CGFloat(totalSlots) * preset.rowHeight
 
-        let maxAllowed = max(260, screen.visibleFrame.height - 32)
+        // Leave generous static vertical clearance (~96pt total) so a popped-up bottom Dock doesn't collide
+        // while keeping the rail height completely invariant to Dock auto-hide transitions.
+        let stable = stableWorkBounds(on: screen)
+        let maxAllowed = max(260, stable.height - 96)
         return min(max(rawHeight, 260), maxAllowed)
     }
 
     public func updateRailLayout(animated: Bool) {
         guard let railPanel, let screen = activeTargetScreen() else { return }
-        let vis = screen.visibleFrame
+        let stable = stableWorkBounds(on: screen)
         let preset = viewModel.sizePreset
 
         let width = preset.railWidth
         let height = computeRailHeight(on: screen)
-        let x = vis.minX + viewModel.effectiveSeamInset
-        let y = round(vis.minY + (vis.height - height) / 2.0)
+        let x = stable.minX + viewModel.effectiveSeamInset
+        let y = round(stable.minY + (stable.height - height) / 2.0)
 
         let targetFrame = NSRect(x: x, y: y, width: width, height: height)
+
+        // Ignore sub-pixel no-op updates (such as macOS firing didChangeScreenParameters when native Dock auto-hides)
+        let cur = railPanel.frame
+        if abs(cur.origin.x - targetFrame.origin.x) < 0.5 &&
+           abs(cur.origin.y - targetFrame.origin.y) < 0.5 &&
+           abs(cur.size.width - targetFrame.size.width) < 0.5 &&
+           abs(cur.size.height - targetFrame.size.height) < 0.5 {
+            return
+        }
+
         if animated && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
             NSAnimationContext.runAnimationGroup { ctx in
                 ctx.duration = 0.24 * viewModel.config.animationSpeed.durationMultiplier
@@ -295,8 +324,8 @@ public final class RailWindowController {
 
     private func computeDrawerFrame(for drawer: ActiveDrawer, anchorNormalizedY: CGFloat?) -> NSRect? {
         guard let screen = activeTargetScreen() else { return nil }
-        let vis = screen.visibleFrame
-        let railFrame = railPanel?.frame ?? NSRect(x: vis.minX + 8, y: vis.minY + 120, width: viewModel.sizePreset.railWidth, height: 760)
+        let stable = stableWorkBounds(on: screen)
+        let railFrame = railPanel?.frame ?? NSRect(x: stable.minX + 8, y: stable.minY + 120, width: viewModel.sizePreset.railWidth, height: 760)
 
         let rawSize: NSSize
         switch drawer {
@@ -314,12 +343,12 @@ public final class RailWindowController {
             rawSize = NSSize(width: 380, height: 420)
         }
 
-        let maxW = max(280, vis.maxX - railFrame.maxX - 24)
+        let maxW = max(280, stable.maxX - railFrame.maxX - 24)
         let width = min(rawSize.width, maxW)
-        let height = min(rawSize.height, max(240, vis.height - 28))
+        let height = min(rawSize.height, max(240, stable.height - 48))
 
         let desiredX = railFrame.maxX + 12
-        let clampedX = min(max(desiredX, vis.minX + 8), vis.maxX - width - 12)
+        let clampedX = min(max(desiredX, stable.minX + 8), stable.maxX - width - 12)
 
         let desiredY: CGFloat
         switch drawer {
@@ -337,7 +366,7 @@ public final class RailWindowController {
             desiredY = railFrame.midY - height / 2
         }
 
-        let clampedY = min(max(desiredY, vis.minY + 14), vis.maxY - height - 14)
+        let clampedY = min(max(desiredY, stable.minY + 24), stable.maxY - height - 16)
         return NSRect(x: round(clampedX), y: round(clampedY), width: width, height: height)
     }
 
@@ -356,7 +385,8 @@ public final class RailWindowController {
         railPanel.ignoresMouseEvents = true
 
         let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-        let tuckedX = max(screen.visibleFrame.minX, railPanel.frame.origin.x - 4)
+        let stable = stableWorkBounds(on: screen)
+        let tuckedX = max(stable.minX, railPanel.frame.origin.x - 4)
         let tuckedFrame = NSRect(
             x: tuckedX,
             y: railPanel.frame.origin.y,
@@ -431,8 +461,9 @@ public final class RailWindowController {
             queue: .main
         ) { [weak self] _ in
             Task { @MainActor in
-                self?.updateRailLayout(animated: true)
-                self?.updateDrawerFrame(animated: true)
+                // Keep rail rock-steady without animation jitter if only native Dock auto-hide fired
+                self?.updateRailLayout(animated: false)
+                self?.updateDrawerFrame(animated: false)
             }
         }
 
