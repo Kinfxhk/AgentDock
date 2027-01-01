@@ -658,10 +658,11 @@ public partial class SettingsWindow : Window
                 DockPanel.SetDock(btns, Dock.Right);
                 row.Children.Add(btns);
 
-                var bmp = _vm.IconService.GetIconForPath(captured.Path);
+                var bmp = _vm.IconService.GetIconForApp(captured);
                 if (bmp is not null)
                 {
                     var img = new Image { Source = bmp, Width = 22, Height = 22, Margin = new Thickness(0, 0, 8, 0) };
+                    RenderOptions.SetBitmapScalingMode(img, BitmapScalingMode.HighQuality);
                     DockPanel.SetDock(img, Dock.Left);
                     row.Children.Add(img);
                 }

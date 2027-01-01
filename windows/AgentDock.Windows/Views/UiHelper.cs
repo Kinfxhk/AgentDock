@@ -69,11 +69,20 @@ internal static class UiHelper
             var img = new Image
             {
                 Source = icon,
-                Width = boxSize - 8,
-                Height = boxSize - 8,
+                Width = boxSize - 4,
+                Height = boxSize - 4,
                 Stretch = Stretch.Uniform,
                 HorizontalAlignment = HorizontalAlignment.Center,
-                VerticalAlignment = VerticalAlignment.Center
+                VerticalAlignment = VerticalAlignment.Center,
+                SnapsToDevicePixels = true,
+                Effect = new System.Windows.Media.Effects.DropShadowEffect
+                {
+                    BlurRadius = 6,
+                    ShadowDepth = 2,
+                    Direction = 270,
+                    Opacity = 0.28,
+                    Color = Colors.Black
+                }
             };
             RenderOptions.SetBitmapScalingMode(img, BitmapScalingMode.HighQuality);
 
@@ -81,14 +90,7 @@ internal static class UiHelper
             {
                 Width = boxSize,
                 Height = boxSize,
-                CornerRadius = new CornerRadius(boxSize * 0.24),
-                Background = palette.IsEffectiveDark
-                    ? DockThemePalette.CreateBrush("#FFFFFF", 0.06)
-                    : DockThemePalette.CreateBrush("#000000", 0.04),
-                BorderBrush = palette.IsEffectiveDark
-                    ? DockThemePalette.CreateBrush("#FFFFFF", 0.14)
-                    : DockThemePalette.CreateBrush("#000000", 0.08),
-                BorderThickness = new Thickness(1),
+                Background = Brushes.Transparent,
                 Child = img
             };
         }

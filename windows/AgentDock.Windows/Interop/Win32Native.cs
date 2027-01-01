@@ -40,8 +40,36 @@ internal static class Win32Native
     public const uint SHGFI_LARGEICON = 0x000000000;
     public const uint SHGFI_USEFILEATTRIBUTES = 0x000000010;
 
+    public const uint SIIGBF_RESIZETOFIT = 0x00000000;
+    public const uint SIIGBF_BIGGERSIZEOK = 0x00000001;
+    public const uint SIIGBF_ICONONLY = 0x00000004;
+
+    public static readonly Guid IID_IShellItemImageFactory = new("bcc18b79-ba16-442f-80c4-8a59c30c463b");
+
     public const uint MONITOR_DEFAULTTONEAREST = 0x00000002;
     public const int MDT_EFFECTIVE_DPI = 0;
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct SIZE
+    {
+        public int cx;
+        public int cy;
+
+        public SIZE(int width, int height)
+        {
+            cx = width;
+            cy = height;
+        }
+    }
+
+    [ComImport]
+    [Guid("bcc18b79-ba16-442f-80c4-8a59c30c463b")]
+    [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    public interface IShellItemImageFactory
+    {
+        [PreserveSig]
+        int GetImage(SIZE size, uint flags, out IntPtr phbm);
+    }
 
     [StructLayout(LayoutKind.Sequential)]
     public struct RECT
@@ -155,6 +183,17 @@ internal static class Win32Native
     [DllImport("user32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     public static extern bool DestroyIcon(IntPtr hIcon);
+
+    [DllImport("gdi32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool DeleteObject(IntPtr hObject);
+
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode, PreserveSig = true)]
+    public static extern int SHCreateItemFromParsingName(
+        [MarshalAs(UnmanagedType.LPWStr)] string pszPath,
+        IntPtr pbc,
+        in Guid riid,
+        [MarshalAs(UnmanagedType.Interface)] out IShellItemImageFactory? ppv);
 
     [DllImport("user32.dll")]
     public static extern IntPtr MonitorFromPoint(POINT pt, uint dwFlags);

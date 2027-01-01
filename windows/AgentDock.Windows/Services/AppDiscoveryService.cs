@@ -1,10 +1,12 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Runtime.InteropServices;
+using System.Threading;
 using AgentDock.Windows.Models;
 
 namespace AgentDock.Windows.Services;
@@ -80,7 +82,9 @@ public sealed class AppDiscoveryService
                     Kind = DestinationKind.NativeApp,
                     AppId = SanitizeId(app.Name),
                     ProcessName = app.ProcessName,
-                    AppPath = app.Path,
+                    AppPath = string.IsNullOrWhiteSpace(app.Path) ? null : app.Path,
+                    AppUserModelId = app.AppUserModelId,
+                    IconSourcePath = app.IconSourcePath,
                     Arguments = app.Arguments
                 },
                 IsPinnedToRail = pin
@@ -162,7 +166,7 @@ public sealed class AppDiscoveryService
     {
         var byName = new Dictionary<string, InstalledAppInfo>(StringComparer.OrdinalIgnoreCase);
 
-        // 1. Scan Start Menu shortcuts (.lnk)
+        // 1. Scan Start Menu shortcuts (.lnk) — preserves custom IconLocation & Electron Squirrel shortcuts
         string[] startMenuRoots =
         {
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), @"Microsoft\Windows\Start Menu\Programs"),
@@ -187,12 +191,19 @@ public sealed class AppDiscoveryService
                 string linkName = Path.GetFileNameWithoutExtension(lnk);
                 if (ShouldIgnoreShortcut(linkName)) continue;
 
-                (string? targetPath, string? args) = ResolveShortcutTarget(lnk);
+                (string? targetPath, string? args, string? iconLocation) = ResolveShortcutMetadata(lnk);
                 if (string.IsNullOrWhiteSpace(targetPath) || !File.Exists(targetPath)) continue;
                 if (!targetPath.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) continue;
-                if (ShouldIgnoreExecutable(targetPath)) continue;
 
-                AddCandidate(byName, linkName, targetPath, args);
+                bool isSquirrelLauncher = IsSquirrelUpdateLauncher(targetPath, args);
+                if (!isSquirrelLauncher && ShouldIgnoreExecutable(targetPath)) continue;
+
+                string? resolvedIconSource = ResolveIconSourcePath(lnk, targetPath, iconLocation, isSquirrelLauncher);
+                string procName = isSquirrelLauncher
+                    ? (ExtractSquirrelProcessName(args) ?? Path.GetFileNameWithoutExtension(lnk))
+                    : Path.GetFileNameWithoutExtension(targetPath);
+
+                AddCandidate(byName, linkName, targetPath, args, resolvedIconSource, aumid: null, procNameOverride: procName);
             }
         }
 
@@ -227,9 +238,57 @@ public sealed class AppDiscoveryService
                 string? exe = FindPrimaryExeInDirectory(sub, rule.Keywords);
                 if (exe is not null)
                 {
-                    AddCandidate(byName, rule.CanonicalName, exe, null);
+                    AddCandidate(byName, rule.CanonicalName, exe, args: null, iconSourcePath: null, aumid: null);
                 }
             }
+        }
+
+        // 3. Scan shell:AppsFolder for MSIX / Windows Store apps (e.g. Hermes Agent, Claude, ChatGPT, PowerShell, Windows Terminal)
+        foreach ((string appName, string aumid) in EnumerateShellAppsFolder())
+        {
+            if (string.IsNullOrWhiteSpace(appName) || string.IsNullOrWhiteSpace(aumid)) continue;
+            if (ShouldIgnoreShortcut(appName)) continue;
+
+            // Prioritize true MSIX/Store packages (which contain '!') or known AI apps not already discovered via .lnk
+            bool isMsix = aumid.Contains('!', StringComparison.Ordinal);
+            KnownAppRule? rule = MatchKnownRule(appName);
+            if (!isMsix && rule is null) continue;
+
+            string canonical = rule?.CanonicalName ?? appName.Trim();
+            if (byName.TryGetValue(canonical, out InstalledAppInfo? existing))
+            {
+                // Enrich existing Win32 entry with AUMID if missing
+                if (string.IsNullOrWhiteSpace(existing.AppUserModelId))
+                {
+                    byName[canonical] = new InstalledAppInfo
+                    {
+                        Id = existing.Id,
+                        Name = existing.Name,
+                        Path = existing.Path,
+                        AppUserModelId = aumid,
+                        IconSourcePath = existing.IconSourcePath,
+                        ProcessName = existing.ProcessName,
+                        Arguments = existing.Arguments,
+                        SuggestedGroup = existing.SuggestedGroup,
+                        IsKnownAiApp = existing.IsKnownAiApp
+                    };
+                }
+                continue;
+            }
+
+            string inferredProc = InferProcessNameFromAumid(appName, aumid);
+            byName[canonical] = new InstalledAppInfo
+            {
+                Id = $"app-{SanitizeId(canonical)}",
+                Name = canonical,
+                Path = string.Empty,
+                AppUserModelId = aumid,
+                IconSourcePath = $"shell:AppsFolder\\{aumid}",
+                ProcessName = inferredProc,
+                Arguments = null,
+                SuggestedGroup = rule?.Group ?? DockGroup.Custom,
+                IsKnownAiApp = rule is not null
+            };
         }
 
         return byName.Values
@@ -245,26 +304,39 @@ public sealed class AppDiscoveryService
 
         string resolvedPath = filePath;
         string? args = null;
+        string? iconSourcePath = null;
         string displayName = Path.GetFileNameWithoutExtension(filePath);
+        string? procOverride = null;
 
         if (filePath.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase))
         {
-            (string? target, string? lnkArgs) = ResolveShortcutTarget(filePath);
+            (string? target, string? lnkArgs, string? iconLoc) = ResolveShortcutMetadata(filePath);
             if (!string.IsNullOrWhiteSpace(target) && File.Exists(target))
             {
+                bool isSquirrel = IsSquirrelUpdateLauncher(target, lnkArgs);
                 resolvedPath = target;
                 args = lnkArgs;
+                iconSourcePath = ResolveIconSourcePath(filePath, target, iconLoc, isSquirrel);
+                if (isSquirrel)
+                {
+                    procOverride = ExtractSquirrelProcessName(lnkArgs);
+                }
+            }
+            else
+            {
+                iconSourcePath = filePath;
             }
         }
 
         KnownAppRule? rule = MatchKnownRule(displayName) ?? MatchKnownRule(Path.GetFileNameWithoutExtension(resolvedPath));
-        string procName = Path.GetFileNameWithoutExtension(resolvedPath);
+        string procName = procOverride ?? Path.GetFileNameWithoutExtension(resolvedPath);
 
         return new InstalledAppInfo
         {
             Id = $"app-{SanitizeId(rule?.CanonicalName ?? displayName)}",
             Name = rule?.CanonicalName ?? displayName,
             Path = resolvedPath,
+            IconSourcePath = iconSourcePath,
             ProcessName = procName,
             Arguments = args,
             SuggestedGroup = rule?.Group ?? DockGroup.Custom,
@@ -272,9 +344,19 @@ public sealed class AppDiscoveryService
         };
     }
 
-    private static void AddCandidate(Dictionary<string, InstalledAppInfo> map, string rawName, string exePath, string? args)
+    private static void AddCandidate(
+        Dictionary<string, InstalledAppInfo> map,
+        string rawName,
+        string exePath,
+        string? args,
+        string? iconSourcePath,
+        string? aumid,
+        string? procNameOverride = null)
     {
-        string procName = Path.GetFileNameWithoutExtension(exePath);
+        string procName = !string.IsNullOrWhiteSpace(procNameOverride)
+            ? procNameOverride
+            : Path.GetFileNameWithoutExtension(exePath);
+
         KnownAppRule? rule = MatchKnownRule(rawName) ?? MatchKnownRule(procName);
         string name = rule?.CanonicalName ?? rawName.Trim();
         if (string.IsNullOrWhiteSpace(name)) return;
@@ -286,11 +368,158 @@ public sealed class AppDiscoveryService
             Id = $"app-{SanitizeId(name)}",
             Name = name,
             Path = exePath,
+            AppUserModelId = aumid,
+            IconSourcePath = iconSourcePath,
             ProcessName = procName,
             Arguments = args,
             SuggestedGroup = rule?.Group ?? DockGroup.Custom,
             IsKnownAiApp = rule is not null
         };
+    }
+
+    private static string? ResolveIconSourcePath(string lnkPath, string targetExePath, string? iconLocation, bool isSquirrelLauncher)
+    {
+        if (!string.IsNullOrWhiteSpace(iconLocation))
+        {
+            string normalized = AppIconService.NormalizeIconPath(iconLocation);
+            if (!string.IsNullOrWhiteSpace(normalized) && File.Exists(normalized))
+            {
+                return normalized;
+            }
+        }
+
+        // For Squirrel Update.exe shortcuts, keep the .lnk path so IShellItemImageFactory resolves the app's true shortcut icon
+        if (isSquirrelLauncher && File.Exists(lnkPath))
+        {
+            return lnkPath;
+        }
+
+        return null;
+    }
+
+    private static bool IsSquirrelUpdateLauncher(string targetPath, string? args)
+    {
+        string file = Path.GetFileName(targetPath);
+        return string.Equals(file, "Update.exe", StringComparison.OrdinalIgnoreCase)
+            && !string.IsNullOrWhiteSpace(args)
+            && args.Contains("--processStart", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static string? ExtractSquirrelProcessName(string? args)
+    {
+        if (string.IsNullOrWhiteSpace(args)) return null;
+        int idx = args.IndexOf("--processStart", StringComparison.OrdinalIgnoreCase);
+        if (idx < 0) return null;
+        string after = args[(idx + "--processStart".Length)..].Trim();
+        if (after.StartsWith('"'))
+        {
+            int endQuote = after.IndexOf('"', 1);
+            if (endQuote > 1) after = after[1..endQuote];
+        }
+        else
+        {
+            int space = after.IndexOf(' ');
+            if (space > 0) after = after[..space];
+        }
+        string name = Path.GetFileNameWithoutExtension(after);
+        return string.IsNullOrWhiteSpace(name) ? null : name;
+    }
+
+    private static List<(string Name, string Aumid)> EnumerateShellAppsFolder()
+    {
+        if (Thread.CurrentThread.GetApartmentState() == ApartmentState.STA)
+        {
+            return EnumerateShellAppsFolderOnSta();
+        }
+
+        List<(string Name, string Aumid)> result = new();
+        var sta = new Thread(() => result = EnumerateShellAppsFolderOnSta()) { IsBackground = true };
+        sta.SetApartmentState(ApartmentState.STA);
+        sta.Start();
+        sta.Join(2000);
+        return result;
+    }
+
+    private static List<(string Name, string Aumid)> EnumerateShellAppsFolderOnSta()
+    {
+        var results = new List<(string Name, string Aumid)>();
+        object? shell = null;
+        object? folder = null;
+        object? items = null;
+        try
+        {
+            Type? shellType = Type.GetTypeFromProgID("Shell.Application");
+            if (shellType is null) return results;
+            shell = Activator.CreateInstance(shellType);
+            if (shell is null) return results;
+
+            folder = shellType.InvokeMember(
+                "NameSpace",
+                BindingFlags.InvokeMethod,
+                null,
+                shell,
+                new object[] { "shell:AppsFolder" },
+                CultureInfo.InvariantCulture);
+            if (folder is null) return results;
+
+            items = folder.GetType().InvokeMember(
+                "Items",
+                BindingFlags.InvokeMethod,
+                null,
+                folder,
+                null,
+                CultureInfo.InvariantCulture);
+            if (items is not IEnumerable enumerable) return results;
+
+            foreach (object? item in enumerable)
+            {
+                if (item is null) continue;
+                try
+                {
+                    Type itType = item.GetType();
+                    string? name = itType.InvokeMember("Name", BindingFlags.GetProperty, null, item, null, CultureInfo.InvariantCulture) as string;
+                    string? path = itType.InvokeMember("Path", BindingFlags.GetProperty, null, item, null, CultureInfo.InvariantCulture) as string;
+                    if (!string.IsNullOrWhiteSpace(name) && !string.IsNullOrWhiteSpace(path))
+                    {
+                        results.Add((name.Trim(), path.Trim()));
+                    }
+                }
+                catch
+                {
+                    // Skip unreadable shell item
+                }
+                finally
+                {
+                    if (Marshal.IsComObject(item)) Marshal.ReleaseComObject(item);
+                }
+            }
+        }
+        catch
+        {
+            // Ignore shell COM failures gracefully
+        }
+        finally
+        {
+            if (items is not null && Marshal.IsComObject(items)) Marshal.ReleaseComObject(items);
+            if (folder is not null && Marshal.IsComObject(folder)) Marshal.ReleaseComObject(folder);
+            if (shell is not null && Marshal.IsComObject(shell)) Marshal.ReleaseComObject(shell);
+        }
+
+        return results;
+    }
+
+    private static string InferProcessNameFromAumid(string appName, string aumid)
+    {
+        int bang = aumid.LastIndexOf('!');
+        if (bang >= 0 && bang + 1 < aumid.Length)
+        {
+            string suffix = aumid[(bang + 1)..];
+            if (!string.Equals(suffix, "App", StringComparison.OrdinalIgnoreCase))
+            {
+                return suffix;
+            }
+        }
+        return appName.Replace(" ", string.Empty, StringComparison.Ordinal);
     }
 
     private static KnownAppRule? MatchKnownRule(string text)
@@ -303,7 +532,6 @@ public sealed class AppDiscoveryService
             {
                 if (lower == kw || lower.StartsWith(kw + " ", StringComparison.Ordinal) || lower.Contains(kw, StringComparison.Ordinal))
                 {
-                    // Guard against short keyword false positives like "jan" inside unrelated words
                     if (kw.Length <= 4 && lower != kw && !lower.StartsWith(kw + " ", StringComparison.Ordinal) && !lower.EndsWith(" " + kw, StringComparison.Ordinal))
                     {
                         continue;
@@ -365,16 +593,16 @@ public sealed class AppDiscoveryService
             || file == "msiexec.exe";
     }
 
-    public static (string? TargetPath, string? Arguments) ResolveShortcutTarget(string lnkPath)
+    public static (string? TargetPath, string? Arguments, string? IconLocation) ResolveShortcutMetadata(string lnkPath)
     {
         object? shell = null;
         object? shortcut = null;
         try
         {
             Type? shellType = Type.GetTypeFromProgID("WScript.Shell");
-            if (shellType is null) return (null, null);
+            if (shellType is null) return (null, null, null);
             shell = Activator.CreateInstance(shellType);
-            if (shell is null) return (null, null);
+            if (shell is null) return (null, null, null);
 
             shortcut = shellType.InvokeMember(
                 "CreateShortcut",
@@ -384,15 +612,19 @@ public sealed class AppDiscoveryService
                 new object[] { lnkPath },
                 CultureInfo.InvariantCulture);
 
-            if (shortcut is null) return (null, null);
+            if (shortcut is null) return (null, null, null);
             Type scType = shortcut.GetType();
             string? target = scType.InvokeMember("TargetPath", BindingFlags.GetProperty, null, shortcut, null, CultureInfo.InvariantCulture) as string;
             string? args = scType.InvokeMember("Arguments", BindingFlags.GetProperty, null, shortcut, null, CultureInfo.InvariantCulture) as string;
-            return (string.IsNullOrWhiteSpace(target) ? null : target, string.IsNullOrWhiteSpace(args) ? null : args);
+            string? iconLoc = scType.InvokeMember("IconLocation", BindingFlags.GetProperty, null, shortcut, null, CultureInfo.InvariantCulture) as string;
+            return (
+                string.IsNullOrWhiteSpace(target) ? null : target,
+                string.IsNullOrWhiteSpace(args) ? null : args,
+                string.IsNullOrWhiteSpace(iconLoc) ? null : iconLoc);
         }
         catch
         {
-            return (null, null);
+            return (null, null, null);
         }
         finally
         {

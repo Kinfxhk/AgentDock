@@ -46,6 +46,8 @@ public sealed class DockDestination
     public string? AppId { get; set; }
     public string? ProcessName { get; set; }
     public string? AppPath { get; set; }
+    public string? AppUserModelId { get; set; }
+    public string? IconSourcePath { get; set; }
     public string? Arguments { get; set; }
     public string? CliCommand { get; set; }
     public string? WorkingDirectory { get; set; }
@@ -171,6 +173,8 @@ public sealed class InstalledAppInfo
     public string Id { get; init; } = string.Empty;
     public string Name { get; init; } = string.Empty;
     public string Path { get; init; } = string.Empty;
+    public string? AppUserModelId { get; init; }
+    public string? IconSourcePath { get; init; }
     public string ProcessName { get; init; } = string.Empty;
     public string? Arguments { get; init; }
     public DockGroup SuggestedGroup { get; init; } = DockGroup.Agents;

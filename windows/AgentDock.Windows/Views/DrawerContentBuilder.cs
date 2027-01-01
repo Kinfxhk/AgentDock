@@ -698,7 +698,9 @@ internal sealed class DrawerContentBuilder
             foreach (InstalledAppInfo app in filtered.Take(16))
             {
                 InstalledAppInfo captured = app;
-                bool onRail = _vm.RailSlots.Any(s => string.Equals(s.Destination.AppPath, captured.Path, StringComparison.OrdinalIgnoreCase));
+                bool onRail = _vm.RailSlots.Any(s =>
+                    (!string.IsNullOrWhiteSpace(captured.Path) && string.Equals(s.Destination.AppPath, captured.Path, StringComparison.OrdinalIgnoreCase))
+                    || (!string.IsNullOrWhiteSpace(captured.AppUserModelId) && string.Equals(s.Destination.AppUserModelId, captured.AppUserModelId, StringComparison.OrdinalIgnoreCase)));
 
                 var row = new DockPanel();
                 if (onRail)
@@ -714,10 +716,11 @@ internal sealed class DrawerContentBuilder
                     row.Children.Add(addBtn);
                 }
 
-                var bmp = _vm.IconService.GetIconForPath(captured.Path);
+                var bmp = _vm.IconService.GetIconForApp(captured);
                 if (bmp is not null)
                 {
                     var img = new Image { Source = bmp, Width = 22, Height = 22, Margin = new Thickness(0, 0, 8, 0) };
+                    RenderOptions.SetBitmapScalingMode(img, BitmapScalingMode.HighQuality);
                     DockPanel.SetDock(img, Dock.Left);
                     row.Children.Add(img);
                 }

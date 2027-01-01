@@ -774,7 +774,8 @@ public sealed class DockViewModel : IDisposable
     {
         DockSlot? existing = Config.Slots.FirstOrDefault(s =>
             s.Destination.Kind == DestinationKind.NativeApp
-            && string.Equals(s.Destination.AppPath, app.Path, StringComparison.OrdinalIgnoreCase));
+            && ((!string.IsNullOrWhiteSpace(app.Path) && string.Equals(s.Destination.AppPath, app.Path, StringComparison.OrdinalIgnoreCase))
+                || (!string.IsNullOrWhiteSpace(app.AppUserModelId) && string.Equals(s.Destination.AppUserModelId, app.AppUserModelId, StringComparison.OrdinalIgnoreCase))));
         if (existing is not null)
         {
             if (pinToRail && !existing.IsPinnedToRail && RailSlots.Count < MaxRailSlots)
@@ -799,7 +800,9 @@ public sealed class DockViewModel : IDisposable
                 Kind = DestinationKind.NativeApp,
                 AppId = app.Id,
                 ProcessName = app.ProcessName,
-                AppPath = app.Path,
+                AppPath = string.IsNullOrWhiteSpace(app.Path) ? null : app.Path,
+                AppUserModelId = app.AppUserModelId,
+                IconSourcePath = app.IconSourcePath,
                 Arguments = app.Arguments
             },
             IsPinnedToRail = canPin

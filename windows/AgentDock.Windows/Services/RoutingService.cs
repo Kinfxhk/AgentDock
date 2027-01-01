@@ -223,6 +223,28 @@ public sealed class RoutingService
             return null;
         }
 
+        // Launch MSIX / Store App cleanly via explorer.exe shell:AppsFolder\<AUMID>
+        if (!string.IsNullOrWhiteSpace(slot.Destination.AppUserModelId) && IsSafeAumid(slot.Destination.AppUserModelId))
+        {
+            if (string.IsNullOrWhiteSpace(slot.Destination.AppPath) || !File.Exists(slot.Destination.AppPath))
+            {
+                try
+                {
+                    Process.Start(new ProcessStartInfo
+                    {
+                        FileName = "explorer.exe",
+                        Arguments = $"shell:AppsFolder\\{slot.Destination.AppUserModelId.Trim()}",
+                        UseShellExecute = true
+                    });
+                    return null;
+                }
+                catch (Exception ex)
+                {
+                    return $"啟動 {slot.DisplayLabel} 失敗：{ex.Message}";
+                }
+            }
+        }
+
         string? appPath = slot.Destination.AppPath;
         if (string.IsNullOrWhiteSpace(appPath) || !File.Exists(appPath))
         {
@@ -390,6 +412,18 @@ public sealed class RoutingService
             }
         }
         return false;
+    }
+
+    private static bool IsSafeAumid(string aumid)
+    {
+        string trimmed = aumid.Trim();
+        if (trimmed.Length is < 2 or > 220) return false;
+        foreach (char c in trimmed)
+        {
+            bool allowed = char.IsLetterOrDigit(c) || c is '.' or '_' or '-' or '!' or '\\' or '{' or '}' or ':' or ' ';
+            if (!allowed) return false;
+        }
+        return true;
     }
 
     private static string QuoteArg(string value)
