@@ -1,0 +1,48 @@
+name: AgentDock
+options:
+  bundleIdPrefix: io.github.agentdock
+  deploymentTarget:
+    macOS: "26.0"
+  xcodeVersion: "27.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    MACOSX_DEPLOYMENT_TARGET: "26.0"
+    PRODUCT_NAME: AgentDock
+    MARKETING_VERSION: "1.0.0"
+    CURRENT_PROJECT_VERSION: "1"
+    CODE_SIGN_STYLE: Automatic
+    CODE_SIGN_IDENTITY: "-"
+    ENABLE_HARDENED_RUNTIME: NO
+    COMBINE_HIDPI_IMAGES: YES
+targets:
+  AgentDock:
+    type: application
+    platform: macOS
+    sources:
+      - path: Sources
+      - path: Assets.xcassets
+    info:
+      path: Sources/App/Info.plist
+      properties:
+        CFBundleDisplayName: AgentDock
+        CFBundleName: AgentDock
+        CFBundleIdentifier: io.github.agentdock.app
+        CFBundleShortVersionString: "1.0.0"
+        CFBundleVersion: "1"
+        LSMinimumSystemVersion: "26.0"
+        LSUIElement: true
+        NSHighResolutionCapable: true
+        NSPrincipalClass: NSApplication
+        NSAppleEventsUsageDescription: "AgentDock uses Apple Events only when you explicitly ask it to open a terminal session or interact with a target application."
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.agentdock.app
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        LD_RUNPATH_SEARCH_PATHS: "$(inherited) @executable_path/../Frameworks"
+        SWIFT_STRICT_CONCURRENCY: minimal
+    dependencies:
+      - sdk: AppKit.framework
+      - sdk: Carbon.framework
+      - sdk: ApplicationServices.framework

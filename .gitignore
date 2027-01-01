@@ -1,0 +1,17 @@
+# Xcode / Swift
+.DS_Store
+build/
+DerivedData/
+*.xcodeproj/xcuserdata/
+*.xcodeproj/project.xcworkspace/xcuserdata/
+*.xcworkspace/xcuserdata/
+.swiftpm/
+.build/
+*.xcuserstate
+
+# User local runtime data & secrets
+*.local.json
+.env
+.env.*
+config.json
+events.sock
