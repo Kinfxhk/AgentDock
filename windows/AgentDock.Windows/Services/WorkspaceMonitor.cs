@@ -21,7 +21,7 @@ public sealed class WorkspaceMonitor : IDisposable
     public WorkspaceMonitor()
     {
         _ownPid = Environment.ProcessId;
-        _timer = new Timer(500) { AutoReset = true };
+        _timer = new Timer(1200) { AutoReset = true };
         _timer.Elapsed += (_, _) => Poll();
     }
 

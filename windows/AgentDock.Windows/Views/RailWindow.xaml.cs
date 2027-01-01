@@ -33,6 +33,9 @@ public partial class RailWindow : Window
         InitializeComponent();
 
         _vm.StateUpdated += OnStateUpdated;
+        _vm.PresenceUpdated += OnPresenceOrDiagnosticsUpdated;
+        _vm.DiagnosticsUpdated += OnPresenceOrDiagnosticsUpdated;
+        _vm.ToastUpdated += SyncToastBanner;
         _vm.LayoutUpdated += OnLayoutUpdated;
         _vm.GiveWayChanged += OnGiveWayChanged;
         Microsoft.Win32.SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
@@ -84,6 +87,11 @@ public partial class RailWindow : Window
     {
         RebuildRail();
         SyncToastBanner();
+    }
+
+    private void OnPresenceOrDiagnosticsUpdated()
+    {
+        RebuildRail();
     }
 
     private void OnGiveWayChanged(bool givingWay)

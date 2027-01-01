@@ -10,7 +10,6 @@ public enum SettingsTab: Int, Hashable {
 
 public struct SettingsView: View {
     @Bindable var viewModel: DockViewModel
-    @State private var selectedTab: SettingsTab
 
     // Add Tool Sheet states
     @State private var showAddAppSheet = false
@@ -32,13 +31,15 @@ public struct SettingsView: View {
     @State private var svcPort = ""
     @State private var svcPath = "/health"
 
-    public init(viewModel: DockViewModel, initialTab: SettingsTab = .appearance) {
+    public init(viewModel: DockViewModel) {
         self.viewModel = viewModel
-        self._selectedTab = State(initialValue: initialTab)
     }
 
     public var body: some View {
-        TabView(selection: $selectedTab) {
+        TabView(selection: Binding(
+            get: { SettingsTab(rawValue: viewModel.selectedSettingsTab) ?? .appearance },
+            set: { viewModel.selectedSettingsTab = $0.rawValue }
+        )) {
             appearanceTab
                 .tag(SettingsTab.appearance)
                 .tabItem { Label("外觀與細節", systemImage: "paintpalette") }

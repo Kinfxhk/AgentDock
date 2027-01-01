@@ -31,7 +31,7 @@ public struct MoreDrawerView: View {
                     .foregroundStyle(palette.primaryText)
                 Spacer()
                 Button {
-                    viewModel.closeDrawer()
+                    viewModel.closeDrawerImmediately()
                     viewModel.onOpenSettings?()
                 } label: {
                     Image(systemName: "gearshape")

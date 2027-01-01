@@ -58,6 +58,9 @@ public sealed class DockViewModel : IDisposable
     private readonly Dispatcher _dispatcher;
 
     public event Action? StateUpdated;
+    public event Action? PresenceUpdated;
+    public event Action? DiagnosticsUpdated;
+    public event Action? ToastUpdated;
     public event Action? LayoutUpdated;
     public event Action<ActiveDrawerKind, double>? DrawerChanged;
     public event Action<bool>? GiveWayChanged;
@@ -111,7 +114,7 @@ public sealed class DockViewModel : IDisposable
         {
             _toastTimer.Stop();
             ToastMessage = null;
-            StateUpdated?.Invoke();
+            ToastUpdated?.Invoke();
         };
 
         _giveWayTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
@@ -125,7 +128,7 @@ public sealed class DockViewModel : IDisposable
                 GiveWaySecondsRemaining = 0;
                 GiveWayChanged?.Invoke(false);
             }
-            StateUpdated?.Invoke();
+            PresenceUpdated?.Invoke();
         };
     }
 
@@ -213,7 +216,7 @@ public sealed class DockViewModel : IDisposable
             {
                 RunningProcesses = new HashSet<string>(running, StringComparer.OrdinalIgnoreCase);
                 ForegroundProcess = fg;
-                StateUpdated?.Invoke();
+                PresenceUpdated?.Invoke();
             });
         };
         WorkspaceMonitor.Start();
@@ -982,7 +985,7 @@ public sealed class DockViewModel : IDisposable
         await _dispatcher.InvokeAsync(() =>
         {
             ServiceStatuses = statuses;
-            StateUpdated?.Invoke();
+            DiagnosticsUpdated?.Invoke();
         });
     }
 
@@ -995,14 +998,14 @@ public sealed class DockViewModel : IDisposable
         if (kind == "clear")
         {
             WorkItems.Clear();
-            StateUpdated?.Invoke();
+            DiagnosticsUpdated?.Invoke();
             return;
         }
 
         if (kind == "resolved")
         {
             WorkItems.RemoveAll(w => string.Equals(w.Id, eventId, StringComparison.OrdinalIgnoreCase));
-            StateUpdated?.Invoke();
+            DiagnosticsUpdated?.Invoke();
             return;
         }
 
@@ -1050,13 +1053,13 @@ public sealed class DockViewModel : IDisposable
             }
         }
 
-        StateUpdated?.Invoke();
+        DiagnosticsUpdated?.Invoke();
     }
 
     public void DismissWorkItem(string id)
     {
         WorkItems.RemoveAll(w => string.Equals(w.Id, id, StringComparison.OrdinalIgnoreCase));
-        StateUpdated?.Invoke();
+        DiagnosticsUpdated?.Invoke();
     }
 
     public void ToggleWatchWorkItem(string id)
@@ -1072,7 +1075,7 @@ public sealed class DockViewModel : IDisposable
             item.IsWatched = Config.WatchedWorkIds.Contains(id);
         }
         Persist();
-        StateUpdated?.Invoke();
+        DiagnosticsUpdated?.Invoke();
     }
 
     public void InjectDemoAttentionEvent()
@@ -1103,7 +1106,7 @@ public sealed class DockViewModel : IDisposable
         ToastMessage = message;
         _toastTimer.Stop();
         _toastTimer.Start();
-        StateUpdated?.Invoke();
+        ToastUpdated?.Invoke();
     }
 
     private static string Truncate(string input, int maxLen) =>

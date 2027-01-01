@@ -82,7 +82,7 @@ public struct QuickPaletteView: View {
             badge: "設定",
             appPath: nil,
             action: {
-                viewModel.closeDrawer()
+                viewModel.closeDrawerImmediately()
                 viewModel.onOpenSettings?()
             }
         ))

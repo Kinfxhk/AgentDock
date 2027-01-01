@@ -16,6 +16,7 @@ public final class DockViewModel {
 
     // UI & Drawer state
     public var activeDrawer: ActiveDrawer = .none
+    public var selectedSettingsTab: Int = 0
     public var stagedDrop: StagedDropItem?
     public var isGivingWay: Bool = false
     public var giveWaySecondsRemaining: Int = 0
@@ -307,6 +308,11 @@ public final class DockViewModel {
     public func closeDrawer() {
         activeDrawer = .none
         windowController?.syncDrawerPresentation(drawer: .none)
+    }
+
+    public func closeDrawerImmediately() {
+        activeDrawer = .none
+        windowController?.closeDrawerImmediately()
     }
 
     public func handleHotKey(_ action: DockHotKeyAction) {

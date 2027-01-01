@@ -22,6 +22,8 @@ public partial class SettingsWindow : Window
     private int _selectedTab;
     private IntPtr _hwnd;
     private bool _suppressRebuild;
+    private bool _isModalDialogOpen;
+    private bool _pendingRebuild;
 
     private string _customSvcName = string.Empty;
     private string _customSvcPort = string.Empty;
@@ -55,6 +57,12 @@ public partial class SettingsWindow : Window
     private void OnVmStateUpdated()
     {
         if (_suppressRebuild) return;
+        // Never destroy active TextBoxes or interrupt CJK IME composition while typing or when a modal dialog is open!
+        if (_isModalDialogOpen || Keyboard.FocusedElement is System.Windows.Controls.Primitives.TextBoxBase)
+        {
+            _pendingRebuild = true;
+            return;
+        }
         RebuildAll();
     }
 
@@ -386,6 +394,14 @@ public partial class SettingsWindow : Window
             BorderThickness = new Thickness(1),
             FontSize = 11.5
         };
+        aliasBox.KeyDown += (_, e) =>
+        {
+            if (e.Key == Key.Enter)
+            {
+                Keyboard.ClearFocus();
+                e.Handled = true;
+            }
+        };
         aliasBox.LostFocus += (_, _) =>
         {
             if (aliasBox.Text != (slot.CustomAlias ?? string.Empty))
@@ -393,6 +409,11 @@ public partial class SettingsWindow : Window
                 _suppressRebuild = true;
                 _vm.UpdateAlias(slot.Id, aliasBox.Text);
                 _suppressRebuild = false;
+            }
+            if (_pendingRebuild && !_isModalDialogOpen)
+            {
+                _pendingRebuild = false;
+                RebuildAll();
             }
         };
         Grid.SetColumn(aliasBox, 3);
@@ -676,7 +697,8 @@ public partial class SettingsWindow : Window
 
         root.Children.Add(new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = listStack });
         dlg.Content = root;
-        dlg.ShowDialog();
+        dlg.Loaded += (_, _) => { dlg.Activate(); Keyboard.Focus(searchBox); };
+        ShowModalSafely(dlg);
     }
 
     private void OpenAddCliDialog()
@@ -708,7 +730,8 @@ public partial class SettingsWindow : Window
         stack.Children.Add(btns);
 
         dlg.Content = stack;
-        dlg.ShowDialog();
+        dlg.Loaded += (_, _) => { dlg.Activate(); Keyboard.Focus(titleBox); };
+        ShowModalSafely(dlg);
     }
 
     private void OpenAddWebDialog()
@@ -738,7 +761,26 @@ public partial class SettingsWindow : Window
         stack.Children.Add(btns);
 
         dlg.Content = stack;
-        dlg.ShowDialog();
+        dlg.Loaded += (_, _) => { dlg.Activate(); Keyboard.Focus(titleBox); };
+        ShowModalSafely(dlg);
+    }
+
+    private void ShowModalSafely(Window dlg)
+    {
+        _isModalDialogOpen = true;
+        try
+        {
+            dlg.ShowDialog();
+        }
+        finally
+        {
+            _isModalDialogOpen = false;
+            if (_pendingRebuild)
+            {
+                _pendingRebuild = false;
+                RebuildAll();
+            }
+        }
     }
 
     // =========================================================================

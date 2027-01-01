@@ -30,6 +30,7 @@ public partial class DrawerWindow : Window
 
         _vm.DrawerChanged += OnDrawerChanged;
         _vm.StateUpdated += OnStateUpdated;
+        _vm.DiagnosticsUpdated += OnDiagnosticsUpdated;
         _vm.LayoutUpdated += OnLayoutUpdated;
 
         PreviewKeyDown += OnPreviewKeyDown;
@@ -104,8 +105,19 @@ public partial class DrawerWindow : Window
     {
         if (_vm.ActiveDrawer == ActiveDrawerKind.None || !IsVisible) return;
         ApplyDrawerStyling();
-        // Avoid rebuilding QuickPalette/DropStaging while typing unless theme/drawer changed
+        // Never tear down an active TextBox (or CJK IME composition) while the user is typing!
+        if (Keyboard.FocusedElement is System.Windows.Controls.Primitives.TextBoxBase) return;
         if (_vm.ActiveDrawer is ActiveDrawerKind.Inbox or ActiveDrawerKind.More or ActiveDrawerKind.Resume)
+        {
+            DrawerContentHost.Content = _builder.Build(_vm.ActiveDrawer);
+        }
+    }
+
+    private void OnDiagnosticsUpdated()
+    {
+        if (_vm.ActiveDrawer == ActiveDrawerKind.None || !IsVisible) return;
+        if (Keyboard.FocusedElement is System.Windows.Controls.Primitives.TextBoxBase) return;
+        if (_vm.ActiveDrawer is ActiveDrawerKind.Inbox or ActiveDrawerKind.More)
         {
             DrawerContentHost.Content = _builder.Build(_vm.ActiveDrawer);
         }

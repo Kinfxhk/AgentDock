@@ -189,10 +189,13 @@ final class AgentDockAppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegat
     }
 
     func showSettingsWindow(initialTab: SettingsTab = .appearance) {
+        viewModel.closeDrawerImmediately()
+        viewModel.selectedSettingsTab = initialTab.rawValue
+
         if let existing = settingsWindow {
-            existing.contentView = NSHostingView(rootView: SettingsView(viewModel: viewModel, initialTab: initialTab))
+            NSRunningApplication.current.activate(options: [.activateAllWindows])
+            NSApp.activate()
             existing.makeKeyAndOrderFront(nil)
-            NSApp.activate(ignoringOtherApps: true)
             return
         }
 
@@ -205,9 +208,10 @@ final class AgentDockAppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegat
         window.title = "AgentDock 設定"
         window.isReleasedWhenClosed = false
         window.center()
-        window.contentView = NSHostingView(rootView: SettingsView(viewModel: viewModel, initialTab: initialTab))
+        window.contentView = NSHostingView(rootView: SettingsView(viewModel: viewModel))
+        NSRunningApplication.current.activate(options: [.activateAllWindows])
+        NSApp.activate()
         window.makeKeyAndOrderFront(nil)
-        NSApp.activate(ignoringOtherApps: true)
         self.settingsWindow = window
     }
 }

@@ -294,15 +294,24 @@ public final class RailWindowController {
         installDrawerEventMonitors()
     }
 
-    /// Reliably orders a floating panel above other apps even when AgentDock runs as `.accessory` (inactive).
+    /// Synchronously closes the drawer with zero animation delay (used before opening Settings so no delayed orderOut steals key focus).
+    public func closeDrawerImmediately() {
+        drawerPresentationToken &+= 1
+        removeDrawerEventMonitors()
+        if let drawerPanel, drawerPanel.isVisible {
+            drawerPanel.orderOut(nil)
+            drawerPanel.alphaValue = 1.0
+        }
+    }
+
+    /// Reliably orders a floating panel above other apps and grants proper key/IME focus for interactive drawers.
     private func presentDrawerPanel(_ panel: DrawerGlassPanel, for drawer: ActiveDrawer) {
         panel.orderFrontRegardless()
         switch drawer {
-        case .quickPalette, .dropStaging, .resume:
-            NSApp.activate(ignoringOtherApps: true)
+        case .quickPalette, .dropStaging, .resume, .more, .inbox:
+            NSRunningApplication.current.activate(options: [.activateAllWindows])
+            NSApp.activate()
             panel.makeKeyAndOrderFront(nil)
-        case .inbox, .more:
-            panel.makeKey()
         case .none:
             break
         }
